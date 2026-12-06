@@ -87,7 +87,7 @@ Resources:
       AgentRuntimeArtifact:
         CodeConfiguration:
           Runtime: NODE_22
-          EntryPoint: [server.mjs]
+          EntryPoint: [server.js]
           Code:
             S3:
               Bucket: !Ref CodeBucket
