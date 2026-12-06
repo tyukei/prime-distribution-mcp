@@ -8,17 +8,16 @@
 
 ## Claude Code Desktopで接続
 
-1. **Code → ＋ → Connectors** を開きます。管理画面はサイドバーの **Customize / Plugins → Connectors** からも開けます。
-2. **Add custom connector** を選び、CloudFormationの出力を入力します。
-3. **Connect** を選び、招待メールのアカウントでCognitoにログインします。
+1. **Code → Plugins → Add → Add custom connector** を開きます。
 
-| 設定 | 入力 |
-| --- | --- |
-| 名前 | 素数分布 MCP |
-| Remote MCP server URL | `GatewayUrl` |
-| OAuth方式 | Your own OAuth client |
-| Client ID | `ClaudeClientId` |
-| Client secret | 空欄 |
+   ![Claude CodeのPlugins画面。右上のAddメニューにAdd custom connectorがある](docs/images/claude-code-add-connector.png)
+
+2. **Server URL** にCloudFormationの `GatewayUrl` を貼り、**Continue** を押します。
+3. 名前を「素数分布 MCP」にします。**OAuth client** で **Your own OAuth client** を選び、**Client ID** に `ClaudeClientId` を入力します。**Client secret** は空欄です。
+
+   ![OAuth設定。Your own OAuth clientを選び、Client IDを入力。Client secretは空欄](docs/images/claude-code-oauth-settings.png)
+
+4. **Add → Connect** を選び、招待メールのアカウントでCognitoにログインします。
 
 Codeでツールを確認し、グラフはClaude Desktopの **Chat** で[接続後のプロンプト](#接続後)を貼り付けて表示します。 [Claude Code Desktopの手順](https://code.claude.com/docs/en/desktop#connect-external-tools) · [カスタムコネクタの手順](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 
