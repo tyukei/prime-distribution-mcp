@@ -20,7 +20,7 @@
 | Client ID | `ClaudeClientId` |
 | Client secret | 空欄 |
 
-コネクタを有効にして、[接続後のプロンプト](#接続後)を貼り付けます。同じコネクタをClaude Desktopの **Chat** でも使えます。 [Claude Code Desktopの手順](https://code.claude.com/docs/en/desktop#connect-external-tools) · [カスタムコネクタの手順](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+Codeでツールを確認し、グラフはClaude Desktopの **Chat** で[接続後のプロンプト](#接続後)を貼り付けて表示します。 [Claude Code Desktopの手順](https://code.claude.com/docs/en/desktop#connect-external-tools) · [カスタムコネクタの手順](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 
 ## AWSに配備
 
