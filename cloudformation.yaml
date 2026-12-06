@@ -1,0 +1,169 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "Interactive number theory MCP for Claude. Deploy in ap-northeast-1."
+Parameters:
+  CodeBucket:
+    Type: String
+    Description: "Existing private S3 bucket in the deployment account and Region."
+    AllowedPattern: "[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]"
+  CodeKey:
+    Type: String
+    Description: "Immutable key of the uploaded runtime ZIP. Use a new key for each release."
+    AllowedPattern: "[A-Za-z0-9/_-]+[.]zip"
+Resources:
+  MathUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: prime-distribution-mcp
+      UsernameAttributes: [email]
+      UsernameConfiguration:
+        CaseSensitive: false
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      DcrConfiguration:
+        EnableStatus: Disabled
+  MathUserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref MathUserPool
+      Domain: !Sub "prime-distribution-${AWS::AccountId}"
+      ManagedLoginVersion: 1
+  MathScope:
+    Type: AWS::Cognito::UserPoolResourceServer
+    Properties:
+      UserPoolId: !Ref MathUserPool
+      Identifier: prime-distribution
+      Name: prime-distribution
+      Scopes:
+        - ScopeName: invoke
+          ScopeDescription: Read the public mathematical computation
+  ClaudeClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: Claude math MCP
+      UserPoolId: !Ref MathUserPool
+      GenerateSecret: false
+      SupportedIdentityProviders: [COGNITO]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes:
+        - openid
+        - !Sub "${MathScope}/invoke"
+      CallbackURLs:
+        - https://claude.ai/api/mcp/auth_callback
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/prime_distribution_mcp-*"
+      Policies:
+        - PolicyName: ReadMathRuntimeCode
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:GetObjectVersion]
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${CodeBucket}/${CodeKey}"
+                Condition:
+                  StringEquals:
+                    s3:ResourceAccount: !Ref AWS::AccountId
+  MathRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Properties:
+      AgentRuntimeName: prime_distribution_mcp
+      RoleArn: !GetAtt RuntimeRole.Arn
+      AgentRuntimeArtifact:
+        CodeConfiguration:
+          Runtime: NODE_22
+          EntryPoint: [server.mjs]
+          Code:
+            S3:
+              Bucket: !Ref CodeBucket
+              Prefix: !Ref CodeKey
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      ProtocolConfiguration: MCP
+      EnvironmentVariables:
+        HOST: "0.0.0.0"
+        PORT: "8000"
+      LifecycleConfiguration:
+        IdleRuntimeSessionTimeout: 60
+        MaxLifetime: 600
+  GatewayRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/prime-distribution-mcp-*"
+      Policies:
+        - PolicyName: InvokeMathRuntime
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: bedrock-agentcore:InvokeAgentRuntime
+                Resource:
+                  - !GetAtt MathRuntime.AgentRuntimeArn
+                  - !Sub "${MathRuntime.AgentRuntimeArn}/runtime-endpoint/DEFAULT"
+  MathGateway:
+    Type: AWS::BedrockAgentCore::Gateway
+    DependsOn: MathUserPoolDomain
+    Properties:
+      Name: prime-distribution-mcp
+      ProtocolType: MCP
+      RoleArn: !GetAtt GatewayRole.Arn
+      AuthorizerType: CUSTOM_JWT
+      AuthorizerConfiguration:
+        CustomJWTAuthorizer:
+          DiscoveryUrl: !Sub "https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${MathUserPool}/.well-known/openid-configuration"
+          AllowedClients: [!Ref ClaudeClient]
+          AllowedScopes: [!Sub "${MathScope}/invoke"]
+  MathTarget:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Properties:
+      Name: math
+      GatewayIdentifier: !Ref MathGateway
+      CredentialProviderConfigurations:
+        - CredentialProviderType: GATEWAY_IAM_ROLE
+          CredentialProvider:
+            IamCredentialProvider:
+              Service: bedrock-agentcore
+      TargetConfiguration:
+        Mcp:
+          McpServer:
+            Endpoint: !Sub "https://bedrock-agentcore.${AWS::Region}.${AWS::URLSuffix}/runtimes/arn%3A${AWS::Partition}%3Abedrock-agentcore%3A${AWS::Region}%3A${AWS::AccountId}%3Aruntime%2F${MathRuntime.AgentRuntimeId}/invocations?qualifier=DEFAULT"
+Outputs:
+  GatewayUrl:
+    Description: Remote MCP server URL for Claude
+    Value: !GetAtt MathGateway.GatewayUrl
+  ClaudeClientId:
+    Description: Public Cognito OAuth client ID
+    Value: !Ref ClaudeClient
+  UserPoolId:
+    Description: Invite individually approved users into this pool
+    Value: !Ref MathUserPool
+  RuntimeArn:
+    Value: !GetAtt MathRuntime.AgentRuntimeArn
+  GatewayId:
+    Value: !Ref MathGateway
